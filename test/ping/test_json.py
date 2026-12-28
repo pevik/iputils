@@ -2,8 +2,10 @@
 """
 SPDX-License-Identifier: GPL-2.0-or-later
 Copyright (c) 2024-2025 Georg Pfuetzenreuter <mail+ip@georg-pfuetzenreuter.net>
+Copyright (c) Iputils Project, 2026
 """
 
+from ipaddress import ip_address
 from json import loads
 from os import getenv
 from subprocess import Popen, PIPE
@@ -21,6 +23,8 @@ else:
 
 for arguments in [
   ['-4', 'localhost'],
+  ['-4', '-n', 'localhost'],
+  ['-4', '127.0.0.1'],
   ['::1'],
   ['-V'],
   ['-s5000', '-Mdo', 'opensuse.org'],
@@ -44,7 +48,19 @@ for arguments in [
       if arguments[0][1] != 's':
         assert data.get('bytes') == 64, f'"bytes" does not match, expected 64'
       assert data.get('seq') == i, f'"seq" does not match, expected {i}'
+
+      host = data.get('host')
+      assert isinstance(host, dict), '"host" is not an object'
+      assert host.get('arg') == arguments[-1], f'"arg" does not match, expected {arguments[-1]}'
+      ip_address(host.get('ip'))
+      keys = {'arg', 'ip'}
+      # reverse resolution is skipped with -n and for numeric destination
+      if '-n' not in arguments and arguments[-1] not in ['127.0.0.1', '::1']:
+        assert host.get('rdns'), 'Missing "rdns" in "host"'
+        keys.add('rdns')
+      assert set(host) == keys, f'Unexpected keys in "host": {set(host)}'
     elif 'rtt' in data:
+      assert 'host' not in data, 'Unexpected "host" in statistics'
       if len(arguments) > 1 and arguments[1][2:4] == '50':
         count = 50
       assert data.get('transmitted') == count, f'"transmitted" does not match, expected {count}'
